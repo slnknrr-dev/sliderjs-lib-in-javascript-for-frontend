@@ -1,0 +1,803 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>slider.js — a zero-config slider that survives any markup</title>
+<meta name="description" content="One file, no dependencies, no init code. Put class=&quot;slide&quot; anywhere inside class=&quot;slider&quot; and it works — even in markup you do not control.">
+<link rel="canonical" href="https://slnknrr-dev.github.io/sliderjs-lib-in-javascript-for-frontend/">
+<script>
+  // This page lives on GitHub Pages. Opened anywhere else (a local file, a raw view) it sends you there.
+  // Add ?dev to the address to look at it locally.
+  (function () {
+    var home = 'https://slnknrr-dev.github.io/sliderjs-lib-in-javascript-for-frontend/';
+    if (location.host === 'slnknrr-dev.github.io' || /[?&]dev\b/.test(location.search)) return;
+    location.replace(home);
+  })();
+  (function () {
+    var q = /[?&]theme=(light|dark)\b/.exec(location.search), t = q ? q[1] : null;
+    if (!t) try { t = localStorage.getItem('sliderjs-theme'); } catch (e) {}
+    if (!t) t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    document.documentElement.setAttribute('data-theme', t);
+  })();
+</script>
+<script src="slider.js"></script>
+<style>
+  :root {
+    --bg: #f4f7f7; --bg2: #ffffff; --fg: #0c1a1c; --muted: #56686b; --line: #d3dfe0;
+    --accent: #008b8b; --accent-2: #30d5c8; --on-accent: #ffffff;
+    --code-bg: #ffffff; --code-fg: #1d2f32;
+    --t-tag: #006d6d; --t-attr: #7a4a00; --t-str: #2f6f3e; --t-com: #8a9a9c; --t-kw: #8a1c7c; --t-num: #9c4a00; --t-hit: #008b8b;
+    --mono: ui-monospace, "Cascadia Code", "JetBrains Mono", "SF Mono", Consolas, monospace;
+    --sans: Inter, "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+    color-scheme: light;
+  }
+  [data-theme="dark"] {
+    --bg: #081011; --bg2: #0d1819; --fg: #e3eeee; --muted: #8ba2a4; --line: #1c2d2f;
+    --accent: #30d5c8; --accent-2: #008b8b; --on-accent: #041011;
+    --code-bg: #0b1516; --code-fg: #cfe0e0;
+    --t-tag: #5fe0d5; --t-attr: #f0b765; --t-str: #9fd99a; --t-com: #5a7174; --t-kw: #e08ad6; --t-num: #f0a36a; --t-hit: #30d5c8;
+    color-scheme: dark;
+  }
+  *, *::before, *::after { box-sizing: border-box; border-radius: 0 !important; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.6 var(--sans); -webkit-font-smoothing: antialiased; }
+  a { color: var(--accent); text-underline-offset: 3px; }
+  img { display: block; }
+  code, pre { font-family: var(--mono); font-size: 13.5px; }
+  :not(pre) > code { background: var(--code-bg); border: 1px solid var(--line); padding: 1px 6px; font-size: .88em; }
+  .wrap { max-width: 1320px; margin: 0 auto; padding: 0 28px; }
+
+  /* top bar */
+  .bar { position: sticky; top: 0; z-index: 50; background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
+  .bar .wrap { display: flex; align-items: center; gap: 28px; height: 58px; }
+  .logo { font: 700 18px/1 var(--mono); color: var(--fg); text-decoration: none; letter-spacing: -.02em; }
+  .logo b { color: var(--accent); }
+  .bar nav { display: flex; gap: 22px; margin-left: auto; }
+  .bar nav a { color: var(--muted); text-decoration: none; font-size: 14px; }
+  .bar nav a:hover { color: var(--fg); }
+  .iconbtn { background: none; border: 1px solid var(--line); color: var(--fg); height: 34px; min-width: 34px; padding: 0 10px; cursor: pointer; font: 14px var(--sans); display: inline-flex; align-items: center; gap: 8px; text-decoration: none; }
+  .iconbtn:hover { border-color: var(--accent); color: var(--accent); }
+
+  /* hero */
+  .intro { padding: 72px 0 36px; display: grid; grid-template-columns: 1.15fr .85fr; gap: 56px; align-items: end; }
+  .eyebrow { font: 600 12px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--accent); margin: 0 0 18px; }
+  h1 { font-size: clamp(40px, 6vw, 76px); line-height: .98; letter-spacing: -.035em; margin: 0; font-weight: 800; }
+  h1 em { font-style: normal; color: var(--accent); }
+  .lead { font-size: 19px; color: var(--muted); margin: 22px 0 0; max-width: 34em; }
+  .facts { display: grid; grid-template-columns: repeat(4, 1fr); border-top: 1px solid var(--line); border-left: 1px solid var(--line); }
+  .facts div { border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 16px 16px 14px; }
+  .facts b { display: block; font: 700 26px/1 var(--mono); letter-spacing: -.03em; }
+  .facts span { font-size: 12.5px; color: var(--muted); }
+
+  /* the sliders on this page */
+  .slider { position: relative; outline-offset: 4px; }
+  .slider:focus-visible { outline: 2px solid var(--accent); }
+  .ctrl { display: flex; gap: 0; }
+  .slider-btn-prev, .slider-btn-next {
+    width: 46px; height: 46px; border: 1px solid var(--line); background: var(--bg2); color: var(--fg);
+    font: 18px/1 var(--mono); cursor: pointer; display: grid; place-items: center; transition: background .15s, color .15s, border-color .15s;
+  }
+  .slider-btn-next { border-left: 0; }
+  .slider-btn-prev:hover:not(:disabled), .slider-btn-next:hover:not(:disabled) { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  .slider-btn-prev:disabled, .slider-btn-next:disabled { opacity: .35; cursor: default; }
+
+  .hero { margin-bottom: 18px; }
+  .hero .track img { width: 100%; height: clamp(300px, 62vh, 680px); object-fit: cover; background: var(--line); }
+  .hero .ctrl { position: absolute; right: 0; bottom: 0; }
+  .hero .slider-btn-prev, .hero .slider-btn-next { width: 64px; height: 64px; border: 0; background: var(--bg); }
+  .hero .meta { position: absolute; left: 0; bottom: 0; background: var(--bg); padding: 14px 20px; font: 13px/1.3 var(--mono); color: var(--muted); display: flex; gap: 18px; align-items: center; }
+  .hero .meta b { color: var(--fg); font-weight: 600; }
+  .progress { height: 2px; background: var(--line); position: relative; overflow: hidden; }
+  .progress i { position: absolute; inset: 0 auto 0 0; width: 0; background: var(--accent); }
+  .progress i.run { width: 100%; transition: width linear; }
+
+  /* sections */
+  section.block { padding: 88px 0 24px; }
+  .head { display: grid; grid-template-columns: 220px 1fr; gap: 40px; margin-bottom: 36px; }
+  .num { font: 600 13px/1.4 var(--mono); color: var(--accent); letter-spacing: .1em; text-transform: uppercase; padding-top: 10px; border-top: 2px solid var(--accent); }
+  h2 { font-size: clamp(28px, 3.4vw, 42px); line-height: 1.05; letter-spacing: -.025em; margin: 0 0 12px; }
+  .head p { margin: 0; color: var(--muted); max-width: 46em; }
+
+  .cases { display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1px solid var(--line); border-left: 1px solid var(--line); }
+  .cases article { border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 26px 24px 24px; background: var(--bg2); }
+  .cases h3 { margin: 0 0 8px; font-size: 17px; letter-spacing: -.01em; }
+  .cases p { margin: 0; color: var(--muted); font-size: 15px; }
+  .cases .k { font: 600 11px/1 var(--mono); color: var(--accent); letter-spacing: .12em; display: block; margin-bottom: 14px; }
+  .cases article.not { background: transparent; }
+  .cases article.not .k { color: var(--muted); }
+
+  /* examples */
+  .ex { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); border: 1px solid var(--line); margin-bottom: 40px; background: var(--bg2); }
+  .ex > header { grid-column: 1 / -1; display: grid; grid-template-columns: 80px 1fr auto; gap: 20px; align-items: start; padding: 22px 24px; border-bottom: 1px solid var(--line); }
+  .ex > header .n { font: 700 28px/1 var(--mono); color: var(--accent); }
+  .ex > header h3 { margin: 0 0 6px; font-size: 21px; letter-spacing: -.015em; }
+  .ex > header p { margin: 0; color: var(--muted); font-size: 15px; max-width: 52em; }
+  .ex > header .tag { font: 600 11px/1 var(--mono); letter-spacing: .1em; text-transform: uppercase; border: 1px solid var(--line); padding: 7px 9px; color: var(--muted); white-space: nowrap; }
+  .src { border-right: 1px solid var(--line); min-width: 0; display: flex; flex-direction: column; background: var(--code-bg); }
+  .src .tabs { display: flex; border-bottom: 1px solid var(--line); }
+  .src .tabs button { background: none; border: 0; border-right: 1px solid var(--line); color: var(--muted); font: 12px var(--mono); padding: 10px 16px; cursor: pointer; }
+  .src .tabs button[aria-selected="true"] { color: var(--fg); box-shadow: inset 0 -2px 0 var(--accent); }
+  .src .tabs .copy { margin-left: auto; border-right: 0; border-left: 1px solid var(--line); }
+  .src pre { margin: 0; padding: 18px 20px; overflow: auto; color: var(--code-fg); line-height: 1.6; max-height: 560px; flex: 1; tab-size: 2; }
+  .stage { padding: 24px; min-width: 0; display: flex; flex-direction: column; gap: 14px; justify-content: center; background: var(--bg); }
+  .hint { font: 12.5px/1.5 var(--mono); color: var(--muted); }
+  .hint kbd { font: inherit; border: 1px solid var(--line); padding: 0 5px; background: var(--bg2); color: var(--fg); }
+
+  .t-tag { color: var(--t-tag); } .t-attr { color: var(--t-attr); } .t-str { color: var(--t-str); }
+  .t-com { color: var(--t-com); font-style: italic; } .t-kw { color: var(--t-kw); } .t-num { color: var(--t-num); }
+  .t-hit { color: var(--t-hit); font-weight: 700; }
+
+  /* 01: CMS soup */
+  .soup img, .soup .slide img { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; }
+  .soup figure { margin: 0; }
+  .soup figcaption { font: 13px var(--mono); color: var(--muted); padding: 10px 0 0; }
+  .soup .toolbar, .soup .wp-block-buttons { display: inline-flex; vertical-align: top; margin-top: 12px; }
+  .soup .wp-block-buttons { margin-left: -1px; }
+  .soup .slider-btn-next { border-left: 1px solid var(--line); }
+
+  /* 02: cards */
+  .cards .track { gap: 12px; scroll-padding: 0; }
+  .cards .slide { width: calc((100% - 24px) / 3); background: var(--bg2); border: 1px solid var(--line); }
+  .cards .slide img { width: 100%; aspect-ratio: 4 / 5; object-fit: cover; }
+  .cards .slide div { padding: 10px 12px 12px; font-size: 13.5px; }
+  .cards .slide div b { display: block; font-size: 14.5px; }
+  .cards .slide div span { color: var(--muted); font: 12px var(--mono); }
+  .cards .slide.is-current { border-color: var(--accent); }
+  .cards .row { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; gap: 12px; flex-wrap: wrap; }
+  .apibtns { display: flex; flex-wrap: wrap; gap: 6px; }
+  .apibtns button { font: 12px var(--mono); background: var(--bg2); color: var(--fg); border: 1px solid var(--line); padding: 7px 10px; cursor: pointer; }
+  .apibtns button:hover { border-color: var(--accent); color: var(--accent); }
+
+  /* 03: loop */
+  .loop .track img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; }
+  .loop .row { display: flex; align-items: center; justify-content: space-between; margin-top: 12px; }
+  .counter { font: 700 22px/1 var(--mono); letter-spacing: -.02em; }
+  .counter span { color: var(--muted); font-weight: 400; }
+
+  /* 04: savable */
+  .guard .slide { position: relative; width: 100%; }
+  .guard .slide img { width: 100%; aspect-ratio: 3 / 2; object-fit: cover; }
+  .guard .badge { position: absolute; left: 0; top: 0; font: 600 11px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; padding: 8px 10px; background: var(--bg); color: var(--fg); }
+  .guard .slide.is-savable .badge { background: var(--accent); color: var(--on-accent); }
+  .guard .ctrl { margin-top: 12px; }
+
+  /* 05: nested */
+  .outer > .track { gap: 14px; }
+  .outer > .track > .slide { width: calc((100% - 14px) / 1.6); border: 1px solid var(--line); background: var(--bg2); }
+  .product .inner img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; }
+  .product .inner .ctrl { position: absolute; right: 0; bottom: 0; }
+  .product .inner .slider-btn-prev, .product .inner .slider-btn-next { width: 36px; height: 36px; border: 0; font-size: 14px; }
+  .product .info { padding: 12px 14px; display: flex; justify-content: space-between; align-items: baseline; }
+  .product .info b { font-size: 15px; } .product .info span { font: 12px var(--mono); color: var(--muted); }
+  .outer > .ctrl { margin-top: 12px; }
+
+  /* 06: live editing */
+  .live .track { gap: 10px; }
+  .live .tile { width: 116px; height: 116px; display: grid; place-items: center; font: 700 30px/1 var(--mono); color: var(--on-accent); background: var(--accent); }
+  .live .tile:nth-child(3n+2) { background: var(--accent-2); color: #041011; }
+  .live .tile:nth-child(3n) { background: var(--fg); color: var(--bg); }
+  .live .tile.is-current { outline: 3px solid var(--fg); outline-offset: -3px; }
+  .live .row { display: flex; gap: 12px; align-items: center; justify-content: space-between; margin-top: 12px; flex-wrap: wrap; }
+  .log { font: 12px/1.6 var(--mono); color: var(--muted); border: 1px solid var(--line); background: var(--bg2); padding: 10px 12px; height: 118px; overflow: auto; margin: 0; }
+  .log b { color: var(--accent); font-weight: 600; }
+
+  /* 07: keys only */
+  .keys .track img { width: 100%; aspect-ratio: 21 / 9; object-fit: cover; }
+
+  /* reference */
+  table.ref { width: 100%; border-collapse: collapse; font-size: 14.5px; background: var(--bg2); }
+  .ref th, .ref td { text-align: left; vertical-align: top; padding: 11px 14px; border: 1px solid var(--line); }
+  .ref th { font: 600 11px/1.4 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); background: var(--bg); }
+  .ref td:first-child { font-family: var(--mono); font-size: 13px; white-space: nowrap; color: var(--accent); }
+  .refgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
+  .refgrid h3 { font-size: 15px; margin: 0 0 10px; font-family: var(--mono); color: var(--muted); font-weight: 600; }
+
+  /* install */
+  .install { display: grid; grid-template-columns: 1fr 1fr; gap: 0; border: 1px solid var(--line); background: var(--bg2); }
+  .install > div { padding: 26px; }
+  .install > div + div { border-left: 1px solid var(--line); }
+  .install h3 { margin: 0 0 8px; font-size: 17px; }
+  .install p { margin: 0 0 14px; color: var(--muted); font-size: 15px; }
+  .snippet { position: relative; background: var(--code-bg); border: 1px solid var(--line); margin-bottom: 14px; }
+  .snippet pre { margin: 0; padding: 14px 16px; overflow: auto; padding-right: 74px; color: var(--code-fg); }
+  .snippet .copy { position: absolute; right: 0; top: 0; height: 100%; border: 0; border-left: 1px solid var(--line); background: var(--bg2); color: var(--muted); font: 12px var(--mono); padding: 0 14px; cursor: pointer; }
+  .snippet .copy:hover { color: var(--accent); }
+
+  /* support */
+  .support { display: grid; grid-template-columns: 1.2fr 1fr 1fr; border: 1px solid var(--line); }
+  .support > * { padding: 28px; }
+  .support > a { border-left: 1px solid var(--line); text-decoration: none; color: var(--fg); display: flex; flex-direction: column; justify-content: space-between; gap: 30px; transition: background .15s, color .15s; }
+  .support > a:hover { background: var(--accent); color: var(--on-accent); }
+  .support > a b { font-size: 24px; letter-spacing: -.02em; }
+  .support > a span { font: 13px var(--mono); opacity: .75; }
+  .support p { margin: 0; color: var(--muted); }
+  .support h3 { margin: 0 0 8px; font-size: 20px; }
+
+  footer { margin-top: 96px; border-top: 1px solid var(--line); padding: 28px 0 44px; color: var(--muted); font-size: 13.5px; }
+  footer .wrap { display: flex; gap: 24px; flex-wrap: wrap; justify-content: space-between; }
+  footer a { color: var(--muted); }
+
+  .intro > *, .head > *, .refgrid > *, .install > *, .support > *, .cases > *, .ex > * { min-width: 0; }
+  .refgrid > div { overflow-x: auto; }
+  @media (max-width: 980px) {
+    .intro, .head, .refgrid, .install, .support { grid-template-columns: minmax(0, 1fr); }
+    .head { gap: 16px; }
+    .cases { grid-template-columns: 1fr 1fr; }
+    .ex { grid-template-columns: minmax(0, 1fr); }
+    .src { border-right: 0; border-bottom: 1px solid var(--line); order: 2; }
+    .install > div + div, .support > a { border-left: 0; border-top: 1px solid var(--line); }
+    .bar nav { display: none; }
+    .bar .wrap > .iconbtn:first-of-type { margin-left: auto; }
+    .cards .slide { width: calc((100% - 12px) / 2); }
+  }
+  @media (max-width: 600px) {
+    .wrap { padding: 0 16px; }
+    .facts { grid-template-columns: 1fr 1fr; }
+    .cases { grid-template-columns: 1fr; }
+    .ex > header { grid-template-columns: 1fr; gap: 8px; }
+    .cards .slide { width: 78%; }
+    .outer > .track > .slide { width: 88%; }
+    .hero .meta { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<div class="bar">
+  <div class="wrap">
+    <a class="logo" href="#top">slider<b>.js</b></a>
+    <nav>
+      <a href="#why">Why</a>
+      <a href="#examples">Examples</a>
+      <a href="#api">API</a>
+      <a href="#install">Install</a>
+      <a href="#support">Support</a>
+    </nav>
+    <a class="iconbtn" href="https://github.com/slnknrr-dev/sliderjs-lib-in-javascript-for-frontend" target="_blank" rel="noopener">GitHub ↗</a>
+    <button class="iconbtn" id="theme" type="button" aria-label="Toggle light and dark theme">◐</button>
+  </div>
+</div>
+
+<main id="top">
+  <div class="wrap">
+    <div class="intro">
+      <div>
+        <p class="eyebrow">Vanilla JS · one file · MIT</p>
+        <h1>A slider that survives <em>any markup.</em></h1>
+        <p class="lead">No init code, no config objects, no wrapper rules. Put <code>class="slide"</code> anywhere inside <code>class="slider"</code>, add two buttons wherever you like — and it just works. Even in markup you do not control.</p>
+      </div>
+      <div class="facts">
+        <div><b>0</b><span>lines of init</span></div>
+        <div><b>0</b><span>dependencies</span></div>
+        <div><b id="size">—</b><span>gzip, whole lib</span></div>
+        <div><b>1</b><span>file to include</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="wrap">
+    <div class="slider is-enabled hero" id="hero" data-slider-loop="carousel" data-slider-interval="5000" aria-label="Featured photos">
+      <div class="track">
+        <img class="slide is-current" src="https://images.unsplash.com/photo-1518837695005-2083093ee35b?auto=format&fit=crop&w=2000&q=75" alt="Ocean wave curling under a clear sky">
+        <img class="slide" loading="lazy" src="https://images.unsplash.com/photo-1505142468610-359e7d316be0?auto=format&fit=crop&w=2000&q=75" alt="Sea surface from above">
+        <img class="slide" loading="lazy" src="https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=2000&q=75" alt="Turquoise water on a white beach">
+        <img class="slide" loading="lazy" src="https://images.unsplash.com/photo-1439066615861-d1af74d74000?auto=format&fit=crop&w=2000&q=75" alt="Mountain lake">
+        <img class="slide" loading="lazy" src="https://images.unsplash.com/photo-1501785888041-af3ef285b470?auto=format&fit=crop&w=2000&q=75" alt="Lake between mountains at sunrise">
+      </div>
+      <div class="meta"><b id="hero-n">01 / 05</b><span>autoplay · loop · pauses on hover</span></div>
+      <div class="ctrl">
+        <button class="slider-btn-prev" aria-label="Previous slide">←</button>
+        <button class="slider-btn-next" aria-label="Next slide">→</button>
+      </div>
+    </div>
+    <div class="progress"><i id="hero-bar"></i></div>
+  </div>
+
+  <section class="block" id="why">
+    <div class="wrap">
+      <div class="head">
+        <div class="num">00 — Why</div>
+        <div>
+          <h2>Where a slider like this is the right call</h2>
+          <p>Most slider libraries want a strict <code>wrapper › track › slide</code> tree and an init call per instance. That is fine when you own the template. This one is for everything else.</p>
+        </div>
+      </div>
+      <div class="cases">
+        <article><span class="k">CMS / PAGE BUILDERS</span><h3>Markup you can't restructure</h3><p>WordPress blocks, Tilda, Webflow embeds, legacy templates. Slides can sit in figures, paragraphs and five nested divs — the slider still finds them.</p></article>
+        <article><span class="k">CONTENT EDITORS</span><h3>Classes, not code</h3><p>An editor adds <code>slide</code> to images and <code>slider</code> to the block. Nobody touches JavaScript, nobody forgets to call <code>init()</code>.</p></article>
+        <article><span class="k">NO BUILD STEP</span><h3>Server-rendered pages</h3><p>One <code>&lt;script&gt;</code> tag. Works on PHP, Go templates, static HTML, email-archive pages and anything else that prints markup.</p></article>
+        <article><span class="k">DYNAMIC CONTENT</span><h3>Slides that arrive later</h3><p>Infinite feeds, SPA route changes, HTMX swaps. New sliders and new slides are picked up automatically — no re-init.</p></article>
+        <article><span class="k">NATIVE FEEL</span><h3>Real scrolling, real touchpads</h3><p>Clean markup becomes a CSS scroll-snap track: momentum, trackpad swipes and touch work exactly like the platform does, because they are the platform.</p></article>
+        <article class="not"><span class="k">WHEN NOT TO USE IT</span><h3>Honest limits</h3><p>3D effects, virtual slides for 10 000 items, parallax timelines: take a heavier library. This one stays small on purpose.</p></article>
+      </div>
+    </div>
+  </section>
+
+  <section class="block" id="examples">
+    <div class="wrap">
+      <div class="head">
+        <div class="num">01 — Examples</div>
+        <div>
+          <h2>Source on the left, the real thing on the right</h2>
+          <p>Every example below is rendered from the exact code shown next to it. No hidden setup — open DevTools and check.</p>
+        </div>
+      </div>
+
+      <!-- ===================================================== 01 -->
+      <article class="ex">
+        <header><span class="n">01</span><div><h3>Markup soup from a CMS</h3><p>Slides are an image in a <code>&lt;figure&gt;</code>, an image three divs deep and an image inside a paragraph. The buttons live in two unrelated toolbars. Because the slides do not share a parent, the slider switches to <b>swap</b> mode: it shows the current slide and hides the rest.</p></div><span class="tag">swap · auto</span></header>
+        <template data-html>
+<div class="slider soup">
+  <div class="wp-block-group">
+    <figure class="slide is-current">
+      <img src="u:1470071459604-3b5ec3a7fe05" alt="Fog over a forest">
+      <figcaption>Fog, 06:40</figcaption>
+    </figure>
+  </div>
+  <section class="entry-content">
+    <div><div><div>
+      <img class="slide" loading="lazy" src="u:1441974231531-c6227db76b6e" alt="Sunlit forest">
+    </div></div></div>
+  </section>
+  <p><img class="slide" loading="lazy" src="u:1433086966358-54859d0ed716" alt="Waterfall"></p>
+  <div class="toolbar"><span><button class="slider-btn-prev">← Prev</button></span></div>
+  <div class="wp-block-buttons"><div><button class="slider-btn-next">Next →</button></div></div>
+</div></template>
+      </article>
+
+      <!-- ===================================================== 02 -->
+      <article class="ex">
+        <header><span class="n">02</span><div><h3>A row of cards, driven from outside</h3><p>Clean markup — every child of <code>.track</code> is a slide — so this is a native scroll-snap <b>track</b>. Buttons disable themselves at the edges. The buttons under it are not slider buttons at all: they call the JS API.</p></div><span class="tag">track · api</span></header>
+        <template data-html>
+<div class="slider cards" id="cards">
+  <div class="track">
+    <div class="slide is-current"><img src="u:1506905925346-21bda4d32df4" alt=""><div><b>Ridge line</b><span>№ 01</span></div></div>
+    <div class="slide"><img loading="lazy" src="u:1469474968028-56623f02e42e" alt=""><div><b>Wide valley</b><span>№ 02</span></div></div>
+    <div class="slide"><img loading="lazy" src="u:1500530855697-b586d89ba3ee" alt=""><div><b>Morning field</b><span>№ 03</span></div></div>
+    <div class="slide"><img loading="lazy" src="u:1447752875215-b2761acb3c5d" alt=""><div><b>Forest path</b><span>№ 04</span></div></div>
+    <div class="slide"><img loading="lazy" src="u:1426604966848-d7adac402bff" alt=""><div><b>Still water</b><span>№ 05</span></div></div>
+    <div class="slide"><img loading="lazy" src="u:1472214103451-9374bd1c798e" alt=""><div><b>Green hills</b><span>№ 06</span></div></div>
+    <div class="slide"><img loading="lazy" src="u:1465146344425-f00d5f5c8f07" alt=""><div><b>Open plain</b><span>№ 07</span></div></div>
+    <div class="slide"><img loading="lazy" src="u:1418065460487-3e41a6c84dc5" alt=""><div><b>Tall pines</b><span>№ 08</span></div></div>
+  </div>
+  <div class="row">
+    <div class="ctrl">
+      <button class="slider-btn-prev" aria-label="Previous">←</button>
+      <button class="slider-btn-next" aria-label="Next">→</button>
+    </div>
+    <div class="apibtns">
+      <button data-api="slides[7].setRight()">slides[7].setRight()</button>
+      <button data-api="slides[3].setLeft()">slides[3].setLeft()</button>
+      <button data-api="go(0)">go(0)</button>
+    </div>
+  </div>
+</div></template>
+        <script type="text/x-example">
+const cards = Slider.for('cards');
+
+document.querySelectorAll('[data-api]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const [, i, method] = btn.dataset.api.match(/slides\[(\d)\]\.(\w+)/) || [];
+    if (method) cards.slides[i][method]();
+    else cards.go(0);
+  });
+});
+</script>
+      </article>
+
+      <!-- ===================================================== 03 -->
+      <article class="ex">
+        <header><span class="n">03</span><div><h3>A carousel without clones</h3><p><code>data-slider-loop="carousel"</code> makes it endless. No slide is ever duplicated — no doubled ids, no doubled images for search engines, no stale event handlers on copies. At the end it rewinds to the start. The counter listens to <code>slider:change</code>.</p></div><span class="tag">track · loop</span></header>
+        <template data-html>
+<div class="slider loop" id="sea" data-slider-loop="carousel">
+  <div class="track">
+    <img class="slide is-current" src="u:1544551763-46a013bb70d5" alt="">
+    <img class="slide" loading="lazy" src="u:1559128010-7c1ad6e1b6a5" alt="">
+    <img class="slide" loading="lazy" src="u:1534447677768-be436bb09401" alt="">
+    <img class="slide" loading="lazy" src="u:1493246507139-91e8fad9978e" alt="">
+  </div>
+  <div class="row">
+    <div class="counter" id="sea-n">1 <span>/ 4</span></div>
+    <div class="ctrl">
+      <button class="slider-btn-prev" aria-label="Previous">←</button>
+      <button class="slider-btn-next" aria-label="Next">→</button>
+    </div>
+  </div>
+</div></template>
+        <script type="text/x-example">
+const sea = Slider.for('sea');
+const counter = document.getElementById('sea-n');
+
+sea.el.addEventListener('slider:change', e => {
+  counter.innerHTML = `${e.detail.index + 1} <span>/ ${sea.slides.length}</span>`;
+});
+</script>
+      </article>
+
+      <!-- ===================================================== 04 -->
+      <article class="ex">
+        <header><span class="n">04</span><div><h3>Protected and savable slides</h3><p>A slide without <code>is-savable</code> cannot be dragged out and has no “Save image as…” in its context menu. Right-click both to compare. This deters casual copying; it is not DRM — anything shown on screen can be captured.</p></div><span class="tag">is-savable</span></header>
+        <template data-html>
+<div class="slider guard">
+  <div class="track">
+    <div class="slide is-current">
+      <img src="u:1519681393784-d120267933ba" alt="">
+      <span class="badge">protected</span>
+    </div>
+    <div class="slide is-savable">
+      <img loading="lazy" src="u:1494500764479-0c8f2919a3d8" alt="">
+      <span class="badge">is-savable</span>
+    </div>
+    <div class="slide">
+      <img loading="lazy" src="u:1500964757637-c85e8a162699" alt="">
+      <span class="badge">protected</span>
+    </div>
+  </div>
+  <div class="ctrl">
+    <button class="slider-btn-prev" aria-label="Previous">←</button>
+    <button class="slider-btn-next" aria-label="Next">→</button>
+  </div>
+</div></template>
+      </article>
+
+      <!-- ===================================================== 05 -->
+      <article class="ex">
+        <header><span class="n">05</span><div><h3>Sliders inside sliders</h3><p>A catalog track whose cards each carry their own photo gallery. Every button controls the nearest <code>.slider</code> above it, and a slide never leaks into its parent slider. No ids, no config — nesting just works.</p></div><span class="tag">nested</span></header>
+        <template data-html>
+<div class="slider outer">
+  <div class="track">
+    <div class="slide is-current product">
+      <div class="slider inner">
+        <div class="track">
+          <img class="slide is-current" src="u:1498050108023-c5249f4df085" alt="">
+          <img class="slide" loading="lazy" src="u:1517694712202-14dd9538aa97" alt="">
+          <img class="slide" loading="lazy" src="u:1486312338219-ce68d2c6f44d" alt="">
+        </div>
+        <div class="ctrl">
+          <button class="slider-btn-prev" aria-label="Previous photo">←</button>
+          <button class="slider-btn-next" aria-label="Next photo">→</button>
+        </div>
+      </div>
+      <div class="info"><b>Desk setup</b><span>3 photos</span></div>
+    </div>
+    <div class="slide product">
+      <div class="slider inner" data-slider-loop="carousel">
+        <div class="track">
+          <img class="slide is-current" loading="lazy" src="u:1513151233558-d860c5398176" alt="">
+          <img class="slide" loading="lazy" src="u:1490730141103-6cac27aaab94" alt="">
+        </div>
+        <div class="ctrl">
+          <button class="slider-btn-prev" aria-label="Previous photo">←</button>
+          <button class="slider-btn-next" aria-label="Next photo">→</button>
+        </div>
+      </div>
+      <div class="info"><b>Evening light</b><span>2 photos · loop</span></div>
+    </div>
+    <div class="slide product">
+      <div class="slider inner">
+        <div class="track">
+          <img class="slide is-current" loading="lazy" src="u:1455390582262-044cdead277a" alt="">
+          <img class="slide" loading="lazy" src="u:1446776811953-b23d57bd21aa" alt="">
+        </div>
+        <div class="ctrl">
+          <button class="slider-btn-prev" aria-label="Previous photo">←</button>
+          <button class="slider-btn-next" aria-label="Next photo">→</button>
+        </div>
+      </div>
+      <div class="info"><b>Notes &amp; orbit</b><span>2 photos</span></div>
+    </div>
+  </div>
+  <div class="ctrl">
+    <button class="slider-btn-prev" aria-label="Previous card">←</button>
+    <button class="slider-btn-next" aria-label="Next card">→</button>
+  </div>
+</div></template>
+      </article>
+
+      <!-- ===================================================== 06 -->
+      <article class="ex">
+        <header><span class="n">06</span><div><h3>Edit it live</h3><p>Handles are lazy and cached: <code>Slider.for()</code> returns the same object every time, and slides are re-read only after the DOM changes. Add, remove and move slides — or just change the DOM yourself; a single <code>MutationObserver</code> keeps up.</p></div><span class="tag">api · events</span></header>
+        <template data-html>
+<div class="slider live" id="live">
+  <div class="track">
+    <div class="slide tile is-current">1</div>
+    <div class="slide tile">2</div>
+    <div class="slide tile">3</div>
+    <div class="slide tile">4</div>
+  </div>
+  <div class="row">
+    <div class="ctrl">
+      <button class="slider-btn-prev" aria-label="Previous">←</button>
+      <button class="slider-btn-next" aria-label="Next">→</button>
+    </div>
+    <div class="apibtns">
+      <button id="live-add">add()</button>
+      <button id="live-remove">current.remove()</button>
+      <button id="live-first">current.moveTo(0)</button>
+    </div>
+  </div>
+  <pre class="log" id="live-log"></pre>
+</div></template>
+        <script type="text/x-example">
+const live = Slider.for('live');
+const log = document.getElementById('live-log');
+let n = live.slides.length;
+
+const write = (type, text) => {
+  log.innerHTML = `<b>${type}</b> ${text}\n` + log.innerHTML;
+};
+
+document.getElementById('live-add').onclick = () => live.add(`<div class="tile">${++n}</div>`);
+document.getElementById('live-remove').onclick = () => live.current?.remove();
+document.getElementById('live-first').onclick = () => live.current?.moveTo(0);
+
+live.el.addEventListener('slider:change', e =>
+  write('change', `${e.detail.from.el.textContent} → ${e.detail.to.el.textContent}`));
+live.el.addEventListener('slider:add', e =>
+  write('add', `slide ${e.detail.slide.el.textContent} at ${e.detail.index}`));
+live.el.addEventListener('slider:remove', e =>
+  write('remove', `slide ${e.detail.slide.el.textContent}`));
+</script>
+      </article>
+
+      <!-- ===================================================== 07 -->
+      <article class="ex">
+        <header><span class="n">07</span><div><h3>Choose the inputs</h3><p><code>data-slider-input</code> lists what may move the slider: <code>touch</code>, <code>wheel</code> (touchpads and horizontal wheels), <code>keys</code>. Here only the keyboard and the buttons are allowed: touchpad swipes and touch panning are switched off.</p></div><span class="tag">input</span></header>
+        <template data-html>
+<div class="slider keys" data-slider-input="keys">
+  <div class="track">
+    <img class="slide is-current" src="u:1490730141103-6cac27aaab94" alt="">
+    <img class="slide" loading="lazy" src="u:1500530855697-b586d89ba3ee" alt="">
+    <img class="slide" loading="lazy" src="u:1446776811953-b23d57bd21aa" alt="">
+  </div>
+</div>
+<p class="hint">Click the photo, then press <kbd>←</kbd> <kbd>→</kbd>.</p></template>
+      </article>
+    </div>
+  </section>
+
+  <section class="block" id="api">
+    <div class="wrap">
+      <div class="head">
+        <div class="num">02 — Reference</div>
+        <div>
+          <h2>Classes, attributes, handles</h2>
+          <p>The script does its work as soon as it is on the page. The JavaScript API is optional and lazy: nothing is measured or cached until you ask.</p>
+        </div>
+      </div>
+      <div class="refgrid">
+        <div>
+          <h3>markup</h3>
+          <table class="ref">
+            <tr><th>class / attribute</th><th>meaning</th></tr>
+            <tr><td>.slider</td><td>The container. Buttons and slides belong to the nearest one above them.</td></tr>
+            <tr><td>.slide</td><td>A slide, at any depth.</td></tr>
+            <tr><td>.slide.is-current</td><td>The current slide. Defaults to the first one.</td></tr>
+            <tr><td>.slide.is-savable</td><td>Allow drag-out and “Save image as…”.</td></tr>
+            <tr><td>.slider.is-enabled</td><td>Autoplay. Pauses on hover, focus, hidden tab and reduced motion.</td></tr>
+            <tr><td>.slider-btn-prev / -next</td><td>Buttons, anywhere inside the slider. Disabled at the edges.</td></tr>
+            <tr><td>data-slider-loop</td><td><code>carousel</code> — endless, without clones.</td></tr>
+            <tr><td>data-slider-input</td><td><code>touch wheel keys</code> by default; list what is allowed.</td></tr>
+            <tr><td>data-slider-mode</td><td><code>track</code> or <code>swap</code>; detected automatically.</td></tr>
+            <tr><td>data-slider-interval</td><td>Autoplay step in ms, default <code>5000</code>.</td></tr>
+            <tr><td>data-slider-preload</td><td>Neighbours loaded eagerly around the current slide, default <code>1</code>.</td></tr>
+          </table>
+        </div>
+        <div>
+          <h3>javascript</h3>
+          <table class="ref">
+            <tr><th>call</th><th>returns / does</th></tr>
+            <tr><td>Slider.for(id | el)</td><td>Slider handle or <code>null</code>. Same handle every time.</td></tr>
+            <tr><td>Slider.slidesOf(x)</td><td>Slide handles, in document order.</td></tr>
+            <tr><td>Slider.slideOf(el)</td><td>The slide handle that contains <code>el</code>.</td></tr>
+            <tr><td>slider.go(i | slide)</td><td>Make a slide current.</td></tr>
+            <tr><td>slider.next() / prev()</td><td>Step; returns the new slide or <code>null</code>.</td></tr>
+            <tr><td>slider.current · mode</td><td>Current slide handle · <code>'track'</code> or <code>'swap'</code>.</td></tr>
+            <tr><td>slider.add(html | el, i)</td><td>Insert a slide, returns its handle.</td></tr>
+            <tr><td>slider.enabled · loop</td><td>Read / write autoplay and loop.</td></tr>
+            <tr><td>slide.active · visible</td><td>Is current · is at least half in view.</td></tr>
+            <tr><td>slide.prev · next</td><td>Neighbours; wrap around in loop mode.</td></tr>
+            <tr><td>slide.setLeft() / setRight()</td><td>Scroll so the slide is the leftmost / rightmost.</td></tr>
+            <tr><td>slide.remove() · moveTo(i)</td><td>Edit the slider.</td></tr>
+            <tr><td>slider:change · add · remove</td><td>Bubbling events, <code>e.detail</code> holds the handles.</td></tr>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="block" id="install">
+    <div class="wrap">
+      <div class="head">
+        <div class="num">03 — Install</div>
+        <div>
+          <h2>One tag. That's the setup.</h2>
+          <p>Straight from the GitHub source through jsDelivr — the library is a single file, so there is nothing to build.</p>
+        </div>
+      </div>
+      <div class="install">
+        <div>
+          <h3>From the CDN</h3>
+          <p>Always the latest commit on <code>main</code>:</p>
+          <div class="snippet"><pre data-lang="html">&lt;script src="https://cdn.jsdelivr.net/gh/slnknrr-dev/sliderjs-lib-in-javascript-for-frontend@main/slider.js"&gt;&lt;/script&gt;</pre><button class="copy" type="button">copy</button></div>
+          <p>Pinned to a commit, for production — replace <code>&lt;sha&gt;</code>:</p>
+          <div class="snippet"><pre data-lang="html">&lt;script src="https://cdn.jsdelivr.net/gh/slnknrr-dev/sliderjs-lib-in-javascript-for-frontend@&lt;sha&gt;/slider.js"&gt;&lt;/script&gt;</pre><button class="copy" type="button">copy</button></div>
+        </div>
+        <div>
+          <h3>Then write HTML</h3>
+          <p>This is the whole hero slider at the top of this page:</p>
+          <div class="snippet"><pre data-lang="html" id="hero-src"></pre><button class="copy" type="button">copy</button></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="block" id="support">
+    <div class="wrap">
+      <div class="support">
+        <div>
+          <h3>Like it? Keep it going.</h3>
+          <p>slider.js is MIT-licensed and free. If it saved you an afternoon, a coffee keeps the next release coming.</p>
+        </div>
+        <a href="https://ko-fi.com/slnknrr" target="_blank" rel="noopener"><span>ko-fi.com/slnknrr</span><b>Buy a coffee on Ko-fi →</b></a>
+        <a href="https://paypal.me/slnknrrdev" target="_blank" rel="noopener"><span>paypal.me/slnknrrdev</span><b>Tip via PayPal →</b></a>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>slider.js · MIT · by <a href="https://slnknrr.xyz" target="_blank" rel="noopener">Yury Slinkin</a> · build <span id="build">{{BUILD}}</span></span>
+    <span>Photos: <a href="https://unsplash.com" target="_blank" rel="noopener">Unsplash</a> · <a href="https://github.com/slnknrr-dev/sliderjs-lib-in-javascript-for-frontend" target="_blank" rel="noopener">Source on GitHub</a></span>
+  </div>
+</footer>
+
+<script>
+(function () {
+  'use strict';
+
+  // ---------- small syntax highlighter (HTML + JS), just enough for this page
+  var esc = function (s) { return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); };
+  var HITS = /\b(slider-btn-prev|slider-btn-next|slider|slide|is-current|is-savable|is-enabled)\b/g;
+  function hit(s) { return s.replace(HITS, '<span class="t-hit">$1</span>'); }
+
+  function hlHTML(src) {
+    var re = /(<!--[\s\S]*?-->)|(<\/?[\w-]+)|(\s[\w:-]+)(?==)|("[^"]*")|(\/?>)/g, out = '', last = 0, m;
+    while ((m = re.exec(src))) {
+      out += esc(src.slice(last, m.index));
+      if (m[1]) out += '<span class="t-com">' + esc(m[1]) + '</span>';
+      else if (m[2]) out += '<span class="t-tag">' + esc(m[2]) + '</span>';
+      else if (m[3]) out += '<span class="t-attr">' + esc(m[3]) + '</span>';
+      else if (m[4]) out += '<span class="t-str">' + hit(esc(m[4])) + '</span>';
+      else out += '<span class="t-tag">' + esc(m[5]) + '</span>';
+      last = re.lastIndex;
+    }
+    return out + esc(src.slice(last));
+  }
+
+  function hlJS(src) {
+    var re = /(\/\/[^\n]*)|(`(?:\\.|[^`])*`|'(?:\\.|[^'])*'|"(?:\\.|[^"])*")|\b(const|let|var|function|return|if|else|new|of|for|=>)\b|\b(\d+)\b|\b(Slider|document)\b/g, out = '', last = 0, m;
+    while ((m = re.exec(src))) {
+      out += esc(src.slice(last, m.index));
+      if (m[1]) out += '<span class="t-com">' + esc(m[1]) + '</span>';
+      else if (m[2]) out += '<span class="t-str">' + hit(esc(m[2])) + '</span>';
+      else if (m[3]) out += '<span class="t-kw">' + esc(m[3]) + '</span>';
+      else if (m[4]) out += '<span class="t-num">' + m[4] + '</span>';
+      else out += '<span class="t-hit">' + m[5] + '</span>';
+      last = re.lastIndex;
+    }
+    return out + esc(src.slice(last));
+  }
+
+  function dedent(s) {
+    s = s.replace(/^\n+|\s+$/g, '');
+    var lines = s.split('\n');
+    var pad = Math.min.apply(null, lines.filter(function (l) { return l.trim(); }).map(function (l) { return l.match(/^ */)[0].length; }));
+    return lines.map(function (l) { return l.slice(pad); }).join('\n');
+  }
+
+  // photos: "u:<id>" in the examples becomes an Unsplash URL; the code panel shows a short name
+  var U = 'https://images.unsplash.com/photo-';
+  function live(html) { return html.replace(/u:([\w-]+)/g, function (_, id) { return U + id + '?auto=format&fit=crop&w=1200&q=75'; }); }
+  function shown(html) { return html.replace(/u:(\d+)-[\w]+/g, function (_, id) { return 'photos/' + id.slice(-6) + '.jpg'; }); }
+
+  function copyBtn(btn, text) {
+    btn.addEventListener('click', function () {
+      (navigator.clipboard ? navigator.clipboard.writeText(text()) : Promise.reject()).then(function () {
+        btn.textContent = 'copied';
+        setTimeout(function () { btn.textContent = 'copy'; }, 1200);
+      }, function () { btn.textContent = 'select'; });
+    });
+  }
+
+  // ---------- examples: code on the left, the same code live on the right
+  var runs = [];
+  document.querySelectorAll('article.ex').forEach(function (ex) {
+    var tpl = ex.querySelector('template[data-html]');
+    var js = ex.querySelector('script[type="text/x-example"]');
+    var html = dedent(tpl.innerHTML);
+    var code = js ? dedent(js.textContent) : '';
+
+    var src = document.createElement('div');
+    src.className = 'src';
+    var tabs = '<div class="tabs" role="tablist"><button type="button" role="tab" aria-selected="true" data-t="html">HTML</button>' +
+      (code ? '<button type="button" role="tab" aria-selected="false" data-t="js">JS</button>' : '') +
+      '<button type="button" class="copy">copy</button></div>';
+    src.innerHTML = tabs + '<pre data-t="html">' + hlHTML(shown(html)) + '</pre>' + (code ? '<pre data-t="js" hidden>' + hlJS(code) + '</pre>' : '');
+    var current = 'html';
+    src.querySelectorAll('[role="tab"]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        current = b.dataset.t;
+        src.querySelectorAll('[role="tab"]').forEach(function (x) { x.setAttribute('aria-selected', String(x === b)); });
+        src.querySelectorAll('pre').forEach(function (p) { p.hidden = p.dataset.t !== current; });
+      });
+    });
+    copyBtn(src.querySelector('.copy'), function () { return current === 'js' ? code : shown(html); });
+
+    var stage = document.createElement('div');
+    stage.className = 'stage';
+    stage.innerHTML = live(html);
+
+    ex.appendChild(src);
+    ex.appendChild(stage);
+    if (code) runs.push(code);
+  });
+  runs.forEach(function (code) { new Function(code)(); });
+
+  // ---------- install snippets
+  document.querySelectorAll('.snippet pre[data-lang="html"]').forEach(function (pre) {
+    if (pre.id !== 'hero-src') pre.innerHTML = hlHTML(pre.textContent);
+  });
+  var heroSrc = document.getElementById('hero').outerHTML
+    .replace(/ (role|aria-roledescription|tabindex|aria-current|fetchpriority|data-slider-track)(="[^"]*")?/g, '')
+    .replace(/\s*<div class="meta">[\s\S]*?<\/div>/, '')
+    .replace(/https:\/\/images\.unsplash\.com\/photo-\d*(\d{6})-[\w]+\?[^"]*/g, 'photos/$1.jpg')
+    .replace(/ alt="[^"]*"/g, ' alt=""');
+  document.getElementById('hero-src').innerHTML = hlHTML(dedent('    ' + heroSrc));
+  document.querySelectorAll('.snippet').forEach(function (s) {
+    var pre = s.querySelector('pre');
+    copyBtn(s.querySelector('.copy'), function () { return pre.textContent; });
+  });
+
+  // ---------- hero: counter and autoplay progress bar
+  var hero = Slider.for('hero'), bar = document.getElementById('hero-bar');
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+  function restartBar() {
+    bar.classList.remove('run');
+    bar.style.transitionDuration = '0ms';
+    void bar.offsetWidth;
+    if (!hero.enabled || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    bar.style.transitionDuration = hero.interval + 'ms';
+    bar.classList.add('run');
+  }
+  hero.el.addEventListener('slider:change', function (e) {
+    document.getElementById('hero-n').textContent = pad(e.detail.index + 1) + ' / ' + pad(hero.slides.length);
+    restartBar();
+  });
+  restartBar();
+
+  // ---------- library size, measured from the code this page actually runs
+  var size = document.getElementById('size');
+  var inline = document.getElementById('sliderjs');
+  (inline ? Promise.resolve(inline.textContent) : fetch('slider.js').then(function (r) { return r.text(); }))
+    .then(function (text) {
+      if (!window.CompressionStream) return (text.length / 1024).toFixed(1) + ' KB raw';
+      var stream = new Blob([text]).stream().pipeThrough(new CompressionStream('gzip'));
+      return new Response(stream).arrayBuffer().then(function (b) { return (b.byteLength / 1024).toFixed(1) + ' KB'; });
+    })
+    .then(function (v) { size.textContent = v; }, function () { size.textContent = '~6 KB'; });
+
+  // ---------- theme
+  document.getElementById('theme').addEventListener('click', function () {
+    var t = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', t);
+    try { localStorage.setItem('sliderjs-theme', t); } catch (e) {}
+  });
+
+  if (document.getElementById('build').textContent.indexOf('{{') === 0) document.getElementById('build').textContent = 'dev';
+})();
+</script>
+</body>
+</html>
